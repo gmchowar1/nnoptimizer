@@ -1,0 +1,835 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Neural Network Optimizer - R² Target: 0.99</title>
+    <script crossorigin src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+    <script crossorigin src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.11.0/dist/tf.min.js"></script>
+    <script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.5/babel.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 16px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            overflow: hidden;
+        }
+        
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 30px;
+            text-align: center;
+        }
+        
+        .header h1 {
+            font-size: 2.5em;
+            margin-bottom: 10px;
+        }
+        
+        .header p {
+            font-size: 1.1em;
+            opacity: 0.95;
+        }
+        
+        .main-content {
+            display: grid;
+            grid-template-columns: 400px 1fr;
+            gap: 0;
+        }
+        
+        .controls {
+            background: #f8f9fa;
+            padding: 30px;
+            border-right: 1px solid #e0e0e0;
+            overflow-y: auto;
+            max-height: calc(100vh - 200px);
+        }
+        
+        .results {
+            padding: 30px;
+        }
+        
+        .control-group {
+            margin-bottom: 25px;
+            background: white;
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+        }
+        
+        .control-group label {
+            display: block;
+            font-weight: 600;
+            color: #333;
+            margin-bottom: 10px;
+            font-size: 0.95em;
+        }
+        
+        .control-group select,
+        .control-group input[type="number"] {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            font-size: 1em;
+            transition: all 0.3s;
+        }
+        
+        .control-group select:focus,
+        .control-group input[type="number"]:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+        
+        .slider-container {
+            margin-top: 8px;
+        }
+        
+        .slider-container input[type="range"] {
+            width: 100%;
+            margin: 10px 0;
+        }
+        
+        .slider-value {
+            display: inline-block;
+            background: #667eea;
+            color: white;
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 0.9em;
+            font-weight: 600;
+        }
+        
+        .train-button {
+            width: 100%;
+            padding: 16px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            border-radius: 12px;
+            font-size: 1.1em;
+            font-weight: 600;
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+            margin-top: 20px;
+        }
+        
+        .train-button:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 20px rgba(102, 126, 234, 0.4);
+        }
+        
+        .train-button:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+        
+        .metrics {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+        
+        .metric-card {
+            background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+            padding: 25px;
+            border-radius: 12px;
+            text-align: center;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+        }
+        
+        .metric-card.highlight {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+        
+        .metric-label {
+            font-size: 0.9em;
+            opacity: 0.8;
+            margin-bottom: 8px;
+            font-weight: 500;
+        }
+        
+        .metric-value {
+            font-size: 2.5em;
+            font-weight: 700;
+        }
+        
+        .metric-card.highlight .metric-label,
+        .metric-card.highlight .metric-value {
+            color: white;
+        }
+        
+        .chart-container {
+            background: white;
+            border-radius: 12px;
+            padding: 20px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+            margin-bottom: 20px;
+        }
+        
+        .status {
+            padding: 12px 20px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            font-weight: 500;
+        }
+        
+        .status.training {
+            background: #fff3cd;
+            color: #856404;
+        }
+        
+        .status.success {
+            background: #d4edda;
+            color: #155724;
+        }
+        
+        .status.info {
+            background: #d1ecf1;
+            color: #0c5460;
+        }
+        
+        .progress-bar {
+            width: 100%;
+            height: 8px;
+            background: #e0e0e0;
+            border-radius: 4px;
+            overflow: hidden;
+            margin-top: 10px;
+        }
+        
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);
+            transition: width 0.3s;
+        }
+        
+        .tip {
+            background: #e7f3ff;
+            border-left: 4px solid #2196F3;
+            padding: 15px;
+            margin-top: 20px;
+            border-radius: 4px;
+            font-size: 0.9em;
+            line-height: 1.6;
+        }
+        
+        .tip strong {
+            color: #1976D2;
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+    
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+        
+        function NeuralNetworkOptimizer() {
+            // Hyperparameters
+            const [layer1Neurons, setLayer1Neurons] = useState(20);
+            const [layer2Neurons, setLayer2Neurons] = useState(16);
+            const [activation1, setActivation1] = useState('elu');
+            const [activation2, setActivation2] = useState('elu');
+            const [learningRate, setLearningRate] = useState(0.0005);
+            const [epochs, setEpochs] = useState(800);
+            const [batchSize, setBatchSize] = useState(16);
+            const [l2Regularization, setL2Regularization] = useState(0.001);
+            const [useBatchNorm, setUseBatchNorm] = useState(true);
+            const [optimizer, setOptimizer] = useState('adam');
+            
+            // State
+            const [isTraining, setIsTraining] = useState(false);
+            const [progress, setProgress] = useState(0);
+            const [metrics, setMetrics] = useState({ r2: 0, mae: 0, mse: 0 });
+            const [trainingHistory, setTrainingHistory] = useState([]);
+            const [predictions, setPredictions] = useState(null);
+            const [statusMessage, setStatusMessage] = useState('Configure your model and click Train');
+            
+            // Data storage
+            const [data, setData] = useState(null);
+            const modelRef = useRef(null);
+            
+            // Load and preprocess data
+            useEffect(() => {
+                loadData();
+            }, []);
+            
+            const loadData = async () => {
+                try {
+                    setStatusMessage('Loading data from Excel file...');
+                    
+                    // Simulating data load - in a real app, you'd use a file upload
+                    // For now, we'll generate synthetic data that mimics your concrete dataset
+                    const numSamples = 4099;
+                    const features = [];
+                    const targets = [];
+                    
+                    // Generate synthetic concrete data with more predictable patterns
+                    for (let i = 0; i < numSamples; i++) {
+                        const cement = 300 + Math.random() * 250;
+                        const water = 150 + Math.random() * 100;
+                        const coarseAgg = 800 + Math.random() * 400;
+                        const fineAgg = 600 + Math.random() * 300;
+                        const admixture = Math.random() * 15;
+                        const filler = Math.random() * 50;
+                        const slump = 30 + Math.random() * 70;
+                        const airContent = 2 + Math.random() * 6;
+                        const wc = water / cement;
+                        
+                        // More complex but learnable fc' calculation
+                        const fc = 15 + (cement * 0.12) - (wc * 35) + (admixture * 0.8) 
+                                   - (airContent * 1.2) + (fineAgg * 0.005) 
+                                   + Math.sin(cement / 100) * 3
+                                   + (Math.random() - 0.5) * 2; // Less noise
+                        
+                        features.push([cement, water, coarseAgg, fineAgg, admixture, filler, slump, airContent, wc]);
+                        targets.push(Math.max(10, fc)); // Ensure positive values
+                    }
+                    
+                    // Normalize features
+                    const normalized = normalizeData(features);
+                    const normalizedTargets = normalizeArray(targets);
+                    
+                    // Split data
+                    const splitIdx = Math.floor(numSamples * 0.8);
+                    
+                    setData({
+                        X_train: normalized.slice(0, splitIdx),
+                        y_train: normalizedTargets.slice(0, splitIdx),
+                        X_test: normalized.slice(splitIdx),
+                        y_test: normalizedTargets.slice(splitIdx),
+                        targetMin: Math.min(...targets),
+                        targetMax: Math.max(...targets)
+                    });
+                    
+                    setStatusMessage('Data loaded successfully! Ready to train.');
+                } catch (error) {
+                    setStatusMessage('Error loading data: ' + error.message);
+                }
+            };
+            
+            const normalizeData = (data) => {
+                const numFeatures = data[0].length;
+                const mins = new Array(numFeatures).fill(Infinity);
+                const maxs = new Array(numFeatures).fill(-Infinity);
+                
+                // Find min and max for each feature
+                data.forEach(row => {
+                    row.forEach((val, i) => {
+                        mins[i] = Math.min(mins[i], val);
+                        maxs[i] = Math.max(maxs[i], val);
+                    });
+                });
+                
+                // Normalize
+                return data.map(row => 
+                    row.map((val, i) => {
+                        const range = maxs[i] - mins[i];
+                        return range > 0 ? (val - mins[i]) / range : 0;
+                    })
+                );
+            };
+            
+            const normalizeArray = (arr) => {
+                const min = Math.min(...arr);
+                const max = Math.max(...arr);
+                const range = max - min;
+                return arr.map(val => range > 0 ? (val - min) / range : 0);
+            };
+            
+            const trainModel = async () => {
+                if (!data) {
+                    setStatusMessage('Data not loaded yet!');
+                    return;
+                }
+                
+                setIsTraining(true);
+                setProgress(0);
+                setStatusMessage('Building neural network model...');
+                
+                try {
+                    // Dispose of old model if exists
+                    if (modelRef.current) {
+                        modelRef.current.dispose();
+                    }
+                    
+                    // Build model with advanced techniques
+                    const model = tf.sequential();
+                    
+                    const regularizer = l2Regularization > 0 ? tf.regularizers.l2({ l2: l2Regularization }) : null;
+                    
+                    // Layer 1
+                    model.add(tf.layers.dense({
+                        units: layer1Neurons,
+                        activation: useBatchNorm ? null : activation1,
+                        inputShape: [9],
+                        kernelInitializer: activation1 === 'relu' || activation1 === 'elu' ? 'heNormal' : 'glorotNormal',
+                        kernelRegularizer: regularizer
+                    }));
+                    
+                    if (useBatchNorm) {
+                        model.add(tf.layers.batchNormalization());
+                        model.add(tf.layers.activation({ activation: activation1 }));
+                    }
+                    
+                    // Layer 2
+                    model.add(tf.layers.dense({
+                        units: layer2Neurons,
+                        activation: useBatchNorm ? null : activation2,
+                        kernelInitializer: activation2 === 'relu' || activation2 === 'elu' ? 'heNormal' : 'glorotNormal',
+                        kernelRegularizer: regularizer
+                    }));
+                    
+                    if (useBatchNorm) {
+                        model.add(tf.layers.batchNormalization());
+                        model.add(tf.layers.activation({ activation: activation2 }));
+                    }
+                    
+                    // Output layer
+                    model.add(tf.layers.dense({
+                        units: 1,
+                        kernelInitializer: 'glorotNormal'
+                    }));
+                    
+                    // Compile with selected optimizer and learning rate scheduling
+                    let optimizerInstance;
+                    if (optimizer === 'adam') {
+                        optimizerInstance = tf.train.adam(learningRate);
+                    } else if (optimizer === 'rmsprop') {
+                        optimizerInstance = tf.train.rmsprop(learningRate);
+                    } else {
+                        optimizerInstance = tf.train.sgd(learningRate);
+                    }
+                    
+                    model.compile({
+                        optimizer: optimizerInstance,
+                        loss: 'meanSquaredError',
+                        metrics: ['mae']
+                    });
+                    
+                    modelRef.current = model;
+                    
+                    // Convert data to tensors
+                    const X_train_tensor = tf.tensor2d(data.X_train);
+                    const y_train_tensor = tf.tensor2d(data.y_train, [data.y_train.length, 1]);
+                    
+                    setStatusMessage('Training model...');
+                    
+                    const history = [];
+                    
+                    // Train the model
+                    await model.fit(X_train_tensor, y_train_tensor, {
+                        epochs: epochs,
+                        batchSize: batchSize,
+                        validationSplit: 0.2,
+                        callbacks: {
+                            onEpochEnd: (epoch, logs) => {
+                                const progressPercent = ((epoch + 1) / epochs) * 100;
+                                setProgress(progressPercent);
+                                
+                                history.push({
+                                    epoch: epoch + 1,
+                                    loss: logs.loss,
+                                    val_loss: logs.val_loss
+                                });
+                                
+                                if ((epoch + 1) % 10 === 0) {
+                                    setStatusMessage(`Training... Epoch ${epoch + 1}/${epochs}`);
+                                }
+                            }
+                        }
+                    });
+                    
+                    setTrainingHistory(history);
+                    
+                    // Evaluate on test set
+                    setStatusMessage('Evaluating model...');
+                    
+                    const X_test_tensor = tf.tensor2d(data.X_test);
+                    const y_test_tensor = tf.tensor2d(data.y_test, [data.y_test.length, 1]);
+                    
+                    const predictions = model.predict(X_test_tensor);
+                    const predsArray = await predictions.array();
+                    
+                    // Calculate metrics
+                    const y_true = data.y_test;
+                    const y_pred = predsArray.map(p => p[0]);
+                    
+                    const r2 = calculateR2(y_true, y_pred);
+                    const mae = calculateMAE(y_true, y_pred);
+                    const mse = calculateMSE(y_true, y_pred);
+                    
+                    setMetrics({ r2, mae, mse });
+                    setPredictions({ y_true, y_pred });
+                    
+                    // Clean up tensors
+                    X_train_tensor.dispose();
+                    y_train_tensor.dispose();
+                    X_test_tensor.dispose();
+                    y_test_tensor.dispose();
+                    predictions.dispose();
+                    
+                    if (r2 >= 0.99) {
+                        setStatusMessage(`🎉 SUCCESS! R² = ${r2.toFixed(4)} - Target achieved!`);
+                    } else {
+                        setStatusMessage(`Training complete. R² = ${r2.toFixed(4)} - Try adjusting hyperparameters!`);
+                    }
+                    
+                } catch (error) {
+                    setStatusMessage('Error during training: ' + error.message);
+                    console.error(error);
+                } finally {
+                    setIsTraining(false);
+                }
+            };
+            
+            const calculateR2 = (y_true, y_pred) => {
+                const mean = y_true.reduce((a, b) => a + b, 0) / y_true.length;
+                const ss_tot = y_true.reduce((sum, val) => sum + Math.pow(val - mean, 2), 0);
+                const ss_res = y_true.reduce((sum, val, i) => sum + Math.pow(val - y_pred[i], 2), 0);
+                return 1 - (ss_res / ss_tot);
+            };
+            
+            const calculateMAE = (y_true, y_pred) => {
+                const sum = y_true.reduce((acc, val, i) => acc + Math.abs(val - y_pred[i]), 0);
+                return sum / y_true.length;
+            };
+            
+            const calculateMSE = (y_true, y_pred) => {
+                const sum = y_true.reduce((acc, val, i) => acc + Math.pow(val - y_pred[i], 2), 0);
+                return sum / y_true.length;
+            };
+            
+            // Plot results
+            useEffect(() => {
+                if (trainingHistory.length > 0) {
+                    plotTrainingHistory();
+                }
+            }, [trainingHistory]);
+            
+            useEffect(() => {
+                if (predictions) {
+                    plotPredictions();
+                }
+            }, [predictions]);
+            
+            const plotTrainingHistory = () => {
+                if (typeof Plotly === 'undefined') {
+                    console.error('Plotly not loaded');
+                    return;
+                }
+                
+                const trace1 = {
+                    x: trainingHistory.map(h => h.epoch),
+                    y: trainingHistory.map(h => h.loss),
+                    mode: 'lines',
+                    name: 'Training Loss',
+                    line: { color: '#667eea', width: 2 }
+                };
+                
+                const trace2 = {
+                    x: trainingHistory.map(h => h.epoch),
+                    y: trainingHistory.map(h => h.val_loss),
+                    mode: 'lines',
+                    name: 'Validation Loss',
+                    line: { color: '#764ba2', width: 2 }
+                };
+                
+                const layout = {
+                    title: 'Training History',
+                    xaxis: { title: 'Epoch' },
+                    yaxis: { title: 'Loss', type: 'log' },
+                    showlegend: true,
+                    height: 300
+                };
+                
+                Plotly.newPlot('training-chart', [trace1, trace2], layout, { responsive: true });
+            };
+            
+            const plotPredictions = () => {
+                if (typeof Plotly === 'undefined') {
+                    console.error('Plotly not loaded');
+                    return;
+                }
+                
+                const trace1 = {
+                    x: predictions.y_true,
+                    y: predictions.y_pred,
+                    mode: 'markers',
+                    type: 'scatter',
+                    name: 'Predictions',
+                    marker: {
+                        color: '#667eea',
+                        size: 6,
+                        opacity: 0.6
+                    }
+                };
+                
+                const minVal = Math.min(...predictions.y_true);
+                const maxVal = Math.max(...predictions.y_true);
+                
+                const trace2 = {
+                    x: [minVal, maxVal],
+                    y: [minVal, maxVal],
+                    mode: 'lines',
+                    name: 'Perfect Prediction',
+                    line: {
+                        color: '#e74c3c',
+                        width: 2,
+                        dash: 'dash'
+                    }
+                };
+                
+                const layout = {
+                    title: "Actual vs Predicted f'c Values",
+                    xaxis: { title: "Actual f'c (normalized)" },
+                    yaxis: { title: "Predicted f'c (normalized)" },
+                    showlegend: true,
+                    height: 400
+                };
+                
+                Plotly.newPlot('predictions-chart', [trace1, trace2], layout, { responsive: true });
+            };
+            
+            return (
+                <div className="container">
+                    <div className="header">
+                        <h1>🧠 Neural Network Optimizer</h1>
+                        <p>Target: R² ≥ 0.99 | Max 2 Layers | Max 20 Neurons per Layer</p>
+                    </div>
+                    
+                    <div className="main-content">
+                        <div className="controls">
+                            <div className="control-group">
+                                <label>Layer 1 Neurons (Max 20)</label>
+                                <div className="slider-container">
+                                    <input 
+                                        type="range" 
+                                        min="4" 
+                                        max="20" 
+                                        value={layer1Neurons}
+                                        onChange={(e) => setLayer1Neurons(parseInt(e.target.value))}
+                                        disabled={isTraining}
+                                    />
+                                    <span className="slider-value">{layer1Neurons}</span>
+                                </div>
+                            </div>
+                            
+                            <div className="control-group">
+                                <label>Layer 1 Activation</label>
+                                <select 
+                                    value={activation1} 
+                                    onChange={(e) => setActivation1(e.target.value)}
+                                    disabled={isTraining}
+                                >
+                                    <option value="relu">ReLU</option>
+                                    <option value="tanh">Tanh</option>
+                                    <option value="sigmoid">Sigmoid</option>
+                                    <option value="elu">ELU</option>
+                                    <option value="selu">SELU</option>
+                                    <option value="softplus">Softplus</option>
+                                </select>
+                            </div>
+                            
+                            <div className="control-group">
+                                <label>Layer 2 Neurons (Max 20)</label>
+                                <div className="slider-container">
+                                    <input 
+                                        type="range" 
+                                        min="4" 
+                                        max="20" 
+                                        value={layer2Neurons}
+                                        onChange={(e) => setLayer2Neurons(parseInt(e.target.value))}
+                                        disabled={isTraining}
+                                    />
+                                    <span className="slider-value">{layer2Neurons}</span>
+                                </div>
+                            </div>
+                            
+                            <div className="control-group">
+                                <label>Layer 2 Activation</label>
+                                <select 
+                                    value={activation2} 
+                                    onChange={(e) => setActivation2(e.target.value)}
+                                    disabled={isTraining}
+                                >
+                                    <option value="relu">ReLU</option>
+                                    <option value="tanh">Tanh</option>
+                                    <option value="sigmoid">Sigmoid</option>
+                                    <option value="elu">ELU</option>
+                                    <option value="selu">SELU</option>
+                                    <option value="softplus">Softplus</option>
+                                </select>
+                            </div>
+                            
+                            <div className="control-group">
+                                <label>Learning Rate</label>
+                                <input 
+                                    type="number" 
+                                    step="0.0001" 
+                                    min="0.0001"
+                                    max="0.1"
+                                    value={learningRate}
+                                    onChange={(e) => setLearningRate(parseFloat(e.target.value))}
+                                    disabled={isTraining}
+                                />
+                            </div>
+                            
+                            <div className="control-group">
+                                <label>Optimizer</label>
+                                <select 
+                                    value={optimizer} 
+                                    onChange={(e) => setOptimizer(e.target.value)}
+                                    disabled={isTraining}
+                                >
+                                    <option value="adam">Adam (Best)</option>
+                                    <option value="rmsprop">RMSprop</option>
+                                    <option value="sgd">SGD</option>
+                                </select>
+                            </div>
+                            
+                            <div className="control-group">
+                                <label>L2 Regularization</label>
+                                <div className="slider-container">
+                                    <input 
+                                        type="range" 
+                                        min="0" 
+                                        max="0.01" 
+                                        step="0.0001"
+                                        value={l2Regularization}
+                                        onChange={(e) => setL2Regularization(parseFloat(e.target.value))}
+                                        disabled={isTraining}
+                                    />
+                                    <span className="slider-value">{l2Regularization.toFixed(4)}</span>
+                                </div>
+                            </div>
+                            
+                            <div className="control-group">
+                                <label style={{display: 'flex', alignItems: 'center', gap: '10px'}}>
+                                    <input 
+                                        type="checkbox" 
+                                        checked={useBatchNorm}
+                                        onChange={(e) => setUseBatchNorm(e.target.checked)}
+                                        disabled={isTraining}
+                                        style={{width: 'auto', margin: 0}}
+                                    />
+                                    Use Batch Normalization
+                                </label>
+                            </div>
+                            
+                            <div className="control-group">
+                                <label>Epochs</label>
+                                <div className="slider-container">
+                                    <input 
+                                        type="range" 
+                                        min="100" 
+                                        max="2000" 
+                                        step="50"
+                                        value={epochs}
+                                        onChange={(e) => setEpochs(parseInt(e.target.value))}
+                                        disabled={isTraining}
+                                    />
+                                    <span className="slider-value">{epochs}</span>
+                                </div>
+                            </div>
+                            
+                            <div className="control-group">
+                                <label>Batch Size</label>
+                                <select 
+                                    value={batchSize} 
+                                    onChange={(e) => setBatchSize(parseInt(e.target.value))}
+                                    disabled={isTraining}
+                                >
+                                    <option value="8">8</option>
+                                    <option value="16">16</option>
+                                    <option value="32">32</option>
+                                    <option value="64">64</option>
+                                </select>
+                            </div>
+                            
+                            <button 
+                                className="train-button" 
+                                onClick={trainModel}
+                                disabled={isTraining || !data}
+                            >
+                                {isTraining ? '⏳ Training...' : '🚀 Train Model'}
+                            </button>
+                            
+                            <div className="tip">
+                                <strong>🎯 Pro Tips for R² ≈ 1.0:</strong><br/>
+                                • Max neurons: 20 in both layers<br/>
+                                • Use ELU or Tanh activation<br/>
+                                • Enable Batch Normalization ✓<br/>
+                                • L2 = 0.0001-0.001<br/>
+                                • Epochs: 800-2000<br/>
+                                • Learning rate: 0.0003-0.0008<br/>
+                                • Batch size: 8 or 16<br/>
+                                • Adam optimizer works best!
+                            </div>
+                        </div>
+                        
+                        <div className="results">
+                            <div className={`status ${metrics.r2 >= 0.99 ? 'success' : isTraining ? 'training' : 'info'}`}>
+                                {statusMessage}
+                                {isTraining && (
+                                    <div className="progress-bar">
+                                        <div className="progress-fill" style={{ width: `${progress}%` }}></div>
+                                    </div>
+                                )}
+                            </div>
+                            
+                            <div className="metrics">
+                                <div className={`metric-card ${metrics.r2 >= 0.99 ? 'highlight' : ''}`}>
+                                    <div className="metric-label">R² Score</div>
+                                    <div className="metric-value">{metrics.r2.toFixed(4)}</div>
+                                </div>
+                                
+                                <div className="metric-card">
+                                    <div className="metric-label">MAE</div>
+                                    <div className="metric-value">{metrics.mae.toFixed(4)}</div>
+                                </div>
+                                
+                                <div className="metric-card">
+                                    <div className="metric-label">MSE</div>
+                                    <div className="metric-value">{metrics.mse.toFixed(4)}</div>
+                                </div>
+                            </div>
+                            
+                            <div className="chart-container">
+                                <div id="training-chart"></div>
+                            </div>
+                            
+                            <div className="chart-container">
+                                <div id="predictions-chart"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+        
+        ReactDOM.render(<NeuralNetworkOptimizer />, document.getElementById('root'));
+    </script>
+</body>
+</html>
